@@ -19,7 +19,7 @@ class Thumbgate < Formula
 
   def caveats
     <<~EOS
-      Turn it on for your agent (codex, cursor, gemini, kiro and others):
+      Turn it on for your agent (cursor or gemini):
         thumbgate init --agent <name>
       Claude Code users can install the plugin instead:
         claude plugin install thumbgate --marketplace IgorGanapolsky/ThumbGate

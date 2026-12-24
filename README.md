@@ -17,7 +17,7 @@ scoop bucket add thumbgate https://github.com/IgorGanapolsky/homebrew-tap
 scoop install thumbgate/thumbgate
 ```
 
-Then turn it on for your agent: `thumbgate init --agent <name>` (codex, cursor, gemini, kiro and others).
+Then turn it on for your agent: `thumbgate init --agent <name>` (cursor or gemini).
 
 Update with `brew upgrade thumbgate` or `scoop update thumbgate`.
 
