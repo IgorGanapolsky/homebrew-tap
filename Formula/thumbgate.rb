@@ -20,7 +20,8 @@ class Thumbgate < Formula
   def caveats
     <<~EOS
       Turn it on for your agent (cursor or gemini):
-        thumbgate init --agent <name>
+        thumbgate init --agent <name> && ~/.thumbgate/bin/thumbgate-hook version
+      The second half finishes the download, so do not skip it.
       Claude Code users can install the plugin instead:
         claude plugin install thumbgate --marketplace IgorGanapolsky/ThumbGate
     EOS
