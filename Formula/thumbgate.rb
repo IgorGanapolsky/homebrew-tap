@@ -1,0 +1,35 @@
+class Thumbgate < Formula
+  desc "Pre-action checks that block known-bad tool calls from AI coding agents"
+  homepage "https://thumbgate.ai/"
+  url "https://github.com/IgorGanapolsky/ThumbGate/releases/download/channel-github/thumbgate-1.104.1.tgz"
+  sha256 "080853a5831caacc056e8182c19f40cd297fdd2ed13ec7a3c4433645dbd51d06"
+  license "MIT"
+
+  depends_on "python" => :build
+  depends_on "node"
+
+  def install
+    system "npm", "install", *std_npm_args
+    # std_npm_args skips lifecycle scripts, so build the one native module ThumbGate needs.
+    cd libexec/"lib/node_modules/thumbgate" do
+      system "npm", "rebuild", "better-sqlite3", "--ignore-scripts=false"
+    end
+    bin.install_symlink libexec/"bin/thumbgate"
+  end
+
+  def caveats
+    <<~EOS
+      Turn it on for your agent (codex, cursor, gemini, kiro and others):
+        thumbgate init --agent <name>
+      Claude Code users can install the plugin instead:
+        claude plugin install thumbgate --marketplace IgorGanapolsky/ThumbGate
+    EOS
+  end
+
+  test do
+    assert_match version.to_s, shell_output("#{bin}/thumbgate --version")
+    cd libexec/"lib/node_modules/thumbgate" do
+      system Formula["node"].opt_bin/"node", "-e", "new (require('better-sqlite3'))(':memory:').close()"
+    end
+  end
+end

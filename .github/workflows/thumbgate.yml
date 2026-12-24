@@ -1,0 +1,139 @@
+name: ThumbGate packages
+
+# Follows ThumbGate's GitHub releases. A new version is installed and run on macOS, Linux and Windows first, and
+# only then written to the formula and the Scoop manifest.
+
+on:
+  push:
+    paths:
+      - 'Formula/thumbgate.rb'
+      - 'bucket/thumbgate.json'
+      - 'scripts/bump-thumbgate.sh'
+      - '.github/workflows/thumbgate.yml'
+  schedule:
+    - cron: '41 */4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: thumbgate-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  find:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.find.outputs.version }}
+      sha: ${{ steps.find.outputs.sha }}
+      changed: ${{ steps.find.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - id: find
+        run: |
+          set -euo pipefail
+          base=https://github.com/IgorGanapolsky/ThumbGate/releases/download/channel-github
+          read -r version sha < <(curl -fsSL --retry 3 "$base/latest.txt")
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$sha" =~ ^[0-9a-f]{64}$ ]]
+          curl -fsSL --retry 3 -o tg.tgz "$base/thumbgate-$version.tgz"
+          [ "$(sha256sum tg.tgz | cut -d' ' -f1)" = "$sha" ]
+          rm tg.tgz
+          scripts/bump-thumbgate.sh "$version" "$sha"
+          if git diff --quiet; then changed=false; else changed=true; fi
+          { echo "version=$version"; echo "sha=$sha"; echo "changed=$changed"; } >> "$GITHUB_OUTPUT"
+
+  homebrew:
+    needs: find
+    if: needs.find.outputs.changed == 'true' || github.event_name != 'schedule'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      HOMEBREW_NO_ANALYTICS: 1
+      HOMEBREW_NO_ENV_HINTS: 1
+      VERSION: ${{ needs.find.outputs.version }}
+      SHA: ${{ needs.find.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install with Homebrew, then block a bad command
+        run: |
+          set -euo pipefail
+          command -v brew >/dev/null || eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          scripts/bump-thumbgate.sh "$VERSION" "$SHA"
+          git -c user.name=ci -c user.email=ci@localhost commit -qam "test $VERSION" || true
+          git checkout -q -B main
+          brew update --quiet
+          brew tap igorganapolsky/tap "$GITHUB_WORKSPACE"
+          brew style igorganapolsky/tap/thumbgate
+          brew install igorganapolsky/tap/thumbgate
+          brew test igorganapolsky/tap/thumbgate
+          [ "$(thumbgate --version | tail -n 1)" = "$VERSION" ]
+          printf '%s' '{"tool_name":"Bash","tool_input":{"command":"rm -rf /"},"session_id":"ci"}' | thumbgate gate-check | tee out.txt
+          grep -q '"permissionDecision":"deny"' out.txt
+
+  scoop:
+    needs: find
+    if: needs.find.outputs.changed == 'true' || github.event_name != 'schedule'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.find.outputs.version }}
+      SHA: ${{ needs.find.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Point the manifest at this version
+        shell: bash
+        run: |
+          scripts/bump-thumbgate.sh "$VERSION" "$SHA"
+          git -c user.name=ci -c user.email=ci@localhost commit -qam "test $VERSION" || true
+      - name: Install with Scoop, then block a bad command
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Invoke-WebRequest https://get.scoop.sh -OutFile install-scoop.ps1
+          ./install-scoop.ps1 -RunAsAdmin
+          $env:PATH = "$HOME\scoop\shims;$env:PATH"
+          scoop bucket add thumbgate "file:///$($env:GITHUB_WORKSPACE -replace '\\','/')"
+          scoop install thumbgate/thumbgate
+          $got = (thumbgate --version | Select-Object -Last 1).Trim()
+          if ($got -ne $env:VERSION) { throw "expected $env:VERSION, got '$got'" }
+          $app = "$HOME\scoop\apps\thumbgate\current\node_modules\thumbgate"
+          Push-Location $app
+          node -e "new (require('better-sqlite3'))(':memory:').close()"
+          if ($LASTEXITCODE -ne 0) { throw 'better-sqlite3 does not load' }
+          Pop-Location
+          $out = '{"tool_name":"Bash","tool_input":{"command":"rm -rf /"},"session_id":"ci"}' | thumbgate gate-check | Out-String
+          $out
+          if ($out -notmatch '"permissionDecision":"deny"') { throw 'the bad command was not blocked' }
+
+  publish:
+    needs: [find, homebrew, scoop]
+    if: needs.find.outputs.changed == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.find.outputs.version }}
+      SHA: ${{ needs.find.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - run: |
+          set -euo pipefail
+          scripts/bump-thumbgate.sh "$VERSION" "$SHA"
+          git diff --quiet && exit 0
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qam "thumbgate $VERSION"
+          git push
