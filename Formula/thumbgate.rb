@@ -29,7 +29,7 @@ class Thumbgate < Formula
   test do
     assert_match version.to_s, shell_output("#{bin}/thumbgate --version")
     cd libexec/"lib/node_modules/thumbgate" do
-      system Formula["node"].opt_bin/"node", "-e", "new (require('better-sqlite3'))(':memory:').close()"
+      system formula_opt_bin("node")/"node", "-e", "new (require('better-sqlite3'))(':memory:').close()"
     end
   end
 end
