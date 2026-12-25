@@ -1,8 +1,8 @@
 class Thumbgate < Formula
   desc "Pre-action checks that block known-bad tool calls from AI coding agents"
   homepage "https://thumbgate.ai/"
-  url "https://github.com/IgorGanapolsky/ThumbGate/releases/download/channel-github/thumbgate-1.104.1.tgz"
-  sha256 "080853a5831caacc056e8182c19f40cd297fdd2ed13ec7a3c4433645dbd51d06"
+  url "https://github.com/IgorGanapolsky/ThumbGate/releases/download/channel-github/thumbgate-1.105.0.tgz"
+  sha256 "bcdcb0e8646e88061a1771fe1487b0fc89c3c7fffb210db6f6ee534d3325c06b"
   license "MIT"
 
   depends_on "python" => :build
